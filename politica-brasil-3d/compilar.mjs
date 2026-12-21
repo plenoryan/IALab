@@ -13,6 +13,7 @@ export function compilar(pasta) {
     'lib/three.core.min',
     'lib/three.module.min',
     'curvas',
+    'velocidade',
     'dados',
     'camera',
     'cenas3d',

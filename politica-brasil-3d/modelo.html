@@ -115,6 +115,7 @@
     srcMap['lib/three.module.min.js'].replaceAll('./three.core.min.js', blobUrls['lib/three.core.min.js'])
   );
   makeBlob('curvas.js', srcMap['curvas.js']);
+  makeBlob('velocidade.js', srcMap['velocidade.js']);
   makeBlob('dados.js', srcMap['dados.js']);
   makeBlob('camera.js', srcMap['camera.js'].replaceAll('./curvas.js', blobUrls['curvas.js']));
   makeBlob(
@@ -132,6 +133,7 @@
   );
 
   const { DURACAO } = await import(blobUrls['curvas.js']);
+  const { tempoRemapeado } = await import(blobUrls['velocidade.js']);
   const { criarCena3D } = await import(blobUrls['cenas3d.js']);
   const { desenharHUD } = await import(blobUrls['hud.js']);
 
@@ -151,8 +153,9 @@
   const motor3D = criarCena3D(glCanvas, paleta);
 
   function renderSingle(t) {
-    motor3D.atualizar(t);
-    desenharHUD(hudCtx, W, H, t, paleta, logoImg.complete && logoImg.naturalWidth ? logoImg : null);
+    const [tr, vel] = tempoRemapeado(t, 60);
+    motor3D.atualizar(tr, vel);
+    desenharHUD(hudCtx, W, H, tr, paleta, logoImg.complete && logoImg.naturalWidth ? logoImg : null, vel);
     tmpCtx.globalCompositeOperation = 'source-over';
     tmpCtx.globalAlpha = 1;
     tmpCtx.drawImage(glCanvas, 0, 0);

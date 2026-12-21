@@ -66,16 +66,33 @@ async function main() {
     const done = once(proc, 'close');
     proc.stdin.on('error', e => { erro = e; });
 
+    const exposicao = (q, base) => {
+      const transicao =
+        (q >= 240 && q <= 325) ||
+        (q >= 575 && q <= 655) ||
+        (q >= 900 && q <= 985) ||
+        (q >= 1235 && q <= 1320) ||
+        (q >= 1530 && q <= 1620);
+      const rapido =
+        (q >= 100 && q <= 210) ||
+        (q >= 675 && q <= 825) ||
+        (q >= 1290 && q <= 1465);
+      const obt = transicao ? 0.58 : rapido ? 0.52 : 0.45;
+      const n = base > 1 ? base : transicao ? 4 : rapido ? 2 : 1;
+      return [n, obt];
+    };
+
     for (let q = inicio; q < fim; q++) {
       const t = q / FPS;
-      const png = await page.evaluate(([time, m]) => {
-        window.renderFrame(time, m, 0.52);
+      const [n, obt] = exposicao(q, amostras);
+      const png = await page.evaluate(([time, m, o]) => {
+        window.renderFrame(time, m, o);
         return document.getElementById('saida').toDataURL('image/png').split(',')[1];
-      }, [t, amostras]);
+      }, [t, n, obt]);
       if (erro || !png) throw erro || Error('Falha no quadro ' + q);
       await new Promise((ok, fail) => proc.stdin.write(Buffer.from(png, 'base64'), e => e ? fail(e) : ok()));
       if ((q - inicio) % (FPS * 5) === 0 || q === fim - 1) {
-        console.log(`Quadro ${q - inicio + 1} / ${total} (${t.toFixed(1)}s)`);
+        console.log(`Quadro ${q - inicio + 1} / ${total} (${t.toFixed(1)}s, n=${n}, obt=${obt})`);
       }
     }
     proc.stdin.end();

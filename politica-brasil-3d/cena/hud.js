@@ -3,7 +3,9 @@ import { DURACAO, clamp, lerp, prog, fadeCena, easeOutExpo, easeOutCubic, easeIn
 
 const FONT = `'InterLocal', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif`;
 
-export function desenharHUD(ctx, W, H, t, paleta, logoImg) {
+export function desenharHUD(ctx, W, H, t, paleta, logoImg, vel = 1.0) {
+  const speedBoost = Math.max(0, vel - 1.0);
+  const hudScale = 1 + speedBoost * 0.018;
   const C = {
     text: '#f8fafc',
     muted: '#cbd5e1',
@@ -63,6 +65,11 @@ export function desenharHUD(ctx, W, H, t, paleta, logoImg) {
   vig.addColorStop(1, 'rgba(2,5,12,0.58)');
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, W, H);
+
+  ctx.save();
+  ctx.translate(W / 2, H / 2);
+  ctx.scale(hudScale, hudScale);
+  ctx.translate(-W / 2, -H / 2);
 
   // --- Scene 1: Abertura sobre o Globo 3D ---
   {
@@ -418,6 +425,8 @@ export function desenharHUD(ctx, W, H, t, paleta, logoImg) {
       ctx.restore();
     }
   }
+
+  ctx.restore();
 
   // --- Chrome: barra superior e contador preciso de capítulos ---
   ctx.save();

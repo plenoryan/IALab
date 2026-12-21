@@ -310,21 +310,27 @@ export function criarCena3D(canvas, paleta) {
     tubeBrMat.color.set(s); tubeBrMat.emissive.set(s);
   }
 
-  function atualizar(t) {
-    // Câmera
+  function atualizar(t, vel = 1.0) {
+    // Câmera contínua C² com roll tangente e micro resposta à velocidade
     const cam = estadoCamera(t);
-    camera.fov = cam.fov;
+    const speedBoost = Math.max(0, vel - 1.0);
+    camera.fov = cam.fov + speedBoost * 5.0;
     camera.updateProjectionMatrix();
     camera.position.set(cam.pos[0], cam.pos[1], cam.pos[2]);
     camera.lookAt(cam.look[0], cam.look[1], cam.look[2]);
+    camera.rotateZ(cam.roll || 0);
+
+    // Profundidade dinâmica (fog/névoa) acompanhando aceleração nas transições
+    scene.fog.density = 0.040 + speedBoost * 0.022;
 
     // Movimento contínuo de partículas e grade
     particles.rotation.y = t * 0.04;
-    grid.position.z = (t * 0.4) % 1;
+    grid.position.z = (t * 0.45) % 1;
 
     // Luzes respirando suavemente
     rim1.position.x = -7 + Math.sin(t * 0.5) * 1.4;
     rim2.position.x = 7 + Math.cos(t * 0.45) * 1.4;
+    accentLight.intensity = 8 + speedBoost * 10;
 
     // Cena 1 & 6: Globo
     const vGlobo = Math.max(fadeCena(t, 0, 4.9, 0.3, 0.7), fadeCena(t, 25.6, 30.0, 0.7, 0.1));

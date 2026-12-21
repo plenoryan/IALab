@@ -195,5 +195,6 @@ ffprobe -v error -show_entries format=duration,size \
   - Etapa 6 (`4:14–4:32`): `.agents/skills/editorial-3d/SKILL.md` atualizado com todas as regras técnicas de movimento, *speed ramps*, profundidade, acabamento, *motion blur* e fluxo completo de validação.
   - Etapa 7 (`4:33–5:14`): `politica-brasil-3d/` compilável offline (`estudio.html`).
   - Etapa 8 (`5:15–6:17`): inspeção visual dos 6 quadros e correção de texto/enquadramento/contador.
-- **Pendente para atingir 100% do padrão técnico do vídeo:**
-  - Etapa 9 (`6:18–7:58`): substituir *fades* de HUD por transições espaciais contínuas com profundidade/*depth map*, conectar `velocidade.js` ao compilador/estúdio, sincronizar SFX aos cortes e renderizar com `exposicao(q)` (múltiplas amostras de *motion blur*, não apenas `amostras = 1`).
+  - Etapa 9 (`6:18–7:58`): `velocidade.js` integrado ao compilador/estúdio (`tempoRemapeado`), `roll` tangente da câmera, névoa/FOV/escala reativos à velocidade e `exposicao(q)` adaptativo (`n=4, obt=0.58` nas transições) renderizando `politica-brasil-3d-v2.mp4` em 60 fps.
+- **Evolução contínua (Etapa 10 — `7:59–9:50`):**
+  - Reutilizar a Skill `editorial-3d` em novos cenários (IA, produto/hardware, dados) e salvar novos estilos em `referencias/`.
