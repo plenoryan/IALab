@@ -1,0 +1,12 @@
+.DS_Store
+._*
+Thumbs.db
+node_modules/
+*.log
+*.zip
+*.mov
+*.wav
+*.mp4
+!.agents/skills/cartao-labs/assets/LABS-Rasante.mp4
+/meu-cartao/
+/estudio.html

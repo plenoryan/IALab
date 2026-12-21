@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src 'self' file:; img-src 'self' file:; font-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Cartão LABS · Rasante</title>
+<style>
+@font-face{font-family:Inter;src:url(cena/inter640.ttf)}
+*{box-sizing:border-box}body{margin:0;min-height:100svh;background:radial-gradient(ellipse at top,#112546,#080d17 64%);color:#ecf4ff;font:15px Inter,system-ui;display:grid;place-items:center}
+main{width:min(calc(100vw - 32px),1160px,calc(143svh));padding:26px 0}header,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:clamp(18px,2vw,29px);letter-spacing:-.04em;margin:0}small{color:#aabbd5;font-size:13px}video{width:100%;max-height:74svh;aspect-ratio:16/9;background:black;border-radius:14px;display:block;margin:18px 0 14px;box-shadow:0 14px 60px #0005}
+button,a{border:1px solid #4b62914a;background:#13203980;color:#dae5f8;text-decoration:none;border-radius:28px;font:inherit;cursor:pointer;padding:10px 16px}
+button[aria-current=true],button:hover,a:hover{color:#091224;background:#d8ecff}nav div{display:flex;flex-wrap:wrap;gap:7px}button:focus-visible,a:focus-visible{outline:3px solid #74aefa;outline-offset:3px}
+@media(max-width:590px){button,a{font-size:13px;padding:9px 12px}}
+</style>
+<main>
+<header><h1>Cartão LABS <small> / Rasante</small></h1><small>33 s · 1080p · 60 fps</small></header>
+<video src="LABS-Rasante.mp4" poster="capa.jpg" controls autoplay muted playsinline preload="auto" aria-label="Animação dos cartões LABS e da transferência de São Paulo a Lisboa"></video>
+<nav aria-label="Cenas"><div>
+<button data-t="0">Cartões</button><button data-t="5.7">Escolha</button><button data-t="9.1">Envio</button><button data-t="16.38">Voo</button><button data-t="22.48">Globo</button><button data-t="26.10">Chegada</button><button data-t="29.10">Marca</button>
+</div><a href="LABS-Rasante.mp4" download>Baixar MP4</a></nav>
+</main>
+<script>
+const video=document.querySelector("video"),botoes=[...document.querySelectorAll("button")];
+for(const b of botoes)b.onclick=()=>{video.currentTime=Number(b.dataset.t);video.play().catch(()=>{})}
+function atualizar(){const atual=botoes.filter(b=>Number(b.dataset.t)<=video.currentTime).pop();for(const b of botoes)b.setAttribute('aria-current',String(b===atual))}
+video.ontimeupdate=atualizar;atualizar()
+</script>
+</html>

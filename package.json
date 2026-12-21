@@ -1,0 +1,12 @@
+{
+  "name": "ialab-motion-design",
+  "private": true,
+  "type": "module",
+  "description": "Motion design studio and Cartao LABS skill environment",
+  "scripts": {
+    "criar": "node .agents/skills/cartao-labs/scripts/labs.mjs criar"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
+  }
+}

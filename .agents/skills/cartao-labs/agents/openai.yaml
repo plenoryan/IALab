@@ -1,0 +1,4 @@
+interface:
+  display_name: "Cartão LABS"
+  short_description: "Assista ao filme e edite os cartões em 3D"
+  default_prompt: "Use $cartao-labs e mostre o vídeo aqui na conversa."

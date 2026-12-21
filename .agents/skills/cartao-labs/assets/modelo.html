@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; img-src data: blob:; font-src data:; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; object-src 'none'; worker-src blob:">
+<title>Cartão LABS · Estúdio 3D</title>
+<style>
+@font-face{font-family:Inter;src:url(INTER_LOCAL)}*{box-sizing:border-box}
+:root{color-scheme:dark}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#123258,#090e18 70%);min-height:100svh;color:#f8faff;font:14px Inter,system-ui;display:grid;place-items:center}
+main{width:min(1190px,95vw);padding:20px 0}header,.dock,nav,.paint{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font:inherit;font-size:clamp(19px,2.4vw,28px);letter-spacing:-.05em;margin:0}h1 span{color:#98b2db}
+output{font-variant-numeric:tabular-nums;color:#bcd3ed}section{position:relative;margin:18px auto;background:#060b14;overflow:hidden;border-radius:17px;box-shadow:0 24px 70px #0005}
+canvas{width:100%;aspect-ratio:16/9;max-height:65svh;display:block;object-fit:contain;cursor:pointer}
+#loading{position:absolute;inset:0;place-content:center;text-align:center;padding:20px;background:#09111f;display:grid}
+#loading[hidden]{display:none}
+button{border:1px solid #344866;background:#152641;color:inherit;border-radius:22px;padding:10px 15px;font:inherit;cursor:pointer}
+button:hover,button.on,button#play{color:#09121d;background:#cae7ff}
+button:focus-visible,input:focus-visible{outline:2px solid #85cbff;outline-offset:3px}
+input{accent-color:#b6ddff;cursor:pointer;min-width:0}input[type=color]{border:0;background:none;width:45px;height:37px;padding:0}
+#play{min-width:113px}#timeline{flex:1;min-width:85px}nav{justify-content:flex-start;margin:20px 0 16px;gap:7px}
+.paint{border-top:1px solid #284164;padding:16px 0;justify-content:flex-start}
+label{display:flex;gap:9px;align-items:center}.tone{border:2px solid #ffffff45;width:26px;height:26px;padding:0}
+#export{margin-left:auto}small{color:#acc4df;line-height:1.6}
+@media(max-width:630px){main{width:92vw}header,.dock{gap:7px}.paint{gap:9px}button{padding:9px 12px;font-size:12px}#export{margin-left:0}#play{min-width:92px}nav{margin-top:14px}output{font-size:12px}}
+</style>
+<main>
+<header><h1>LABS <span>/ Estúdio 3D</span></h1><output id="time">00,00 s / 33 s</output></header>
+<section><canvas id="frame" aria-label="Cena 3D interativa do cartão LABS"></canvas><div role="status" id="loading">Preparando a cena 3D…</div></section>
+<div class="dock"><button id="play">Reproduzir</button><input id="timeline" type="range" min="0" max="1979" value="144" aria-label="Posição do filme"><output id="counter">144 / 1979</output></div>
+<nav aria-label="Ir para um quadro">
+<button data-q="32">Reflexo</button><button data-q="144">Leque</button><button data-q="370">Carrossel</button><button data-q="908">Pagamento</button><button data-q="1114">Voo</button><button data-q="1400">Globo</button><button data-q="1654">Aviso</button><button data-q="1890">Marca</button></nav>
+<div class="paint"><label>Cartão central <input type="color" id="cor" value="#2462ff" aria-label="Cor do cartão central"></label>
+<button class="tone" data-cor="#fd643e" aria-label="Coral"></button><button class="tone" data-cor="#1adbb1" aria-label="Jade"></button><button class="tone" data-cor="#ffab31" aria-label="Âmbar"></button>
+<label>Mistura <input type="range" id="mix" min="0" max="100" value="0" aria-label="Intensidade do acabamento"></label>
+<button id="original">Original</button><button id="save">Salvar cores</button><button id="export">Baixar quadro</button></div>
+<small>Altere a cor no leque para ver o material sob a luz. Use as setas para avançar quadro a quadro. Prévia 3D sem áudio.</small>
+</main>
+<script type="application/json" id="conteudo">DADOS_LOCAIS</script>
+<script>
+const id=s=>document.getElementById(s);
+const dados=JSON.parse(id('conteudo').textContent);
+id('conteudo').remove();
+const p=new URLSearchParams(location.search),largura=Number(p.get('w')),msaa=Number(p.get('ms')??2);
+window.labs={largura:[640,960,1280,1920].includes(largura)?largura:960,msaa:[0,2,4].includes(msaa)?msaa:2};
+window.icons=dados.icones;window.planetTex=dados.mapa;window.logoSVG=dados.logo;
+const urls=new Map();
+function download(nome,url){const a=document.createElement('a');a.href=url;a.download=nome;a.click()}
+window.inicio=(async()=>{
+  for(const [nome,codigo] of dados.modulos){
+    const js=codigo.replace(/from\s*['"](\.\/[^'"]+)['"]/g,(_,modulo)=>{
+      const ref=(nome.startsWith('lib/')?'lib/':'')+modulo.slice(2);
+      if(!urls.has(ref))throw Error('Módulo ausente '+ref);
+      return 'from "'+urls.get(ref)+'"';
+    });
+    urls.set(nome,URL.createObjectURL(new Blob([js],{type:'text/javascript'})));
+  }
+  await import(urls.get('filme.js'));
+  await window.preparar;
+  let q=144,run=false,base=0,tempo=0,animacao;
+  const cor=id('cor'),mix=id('mix'),linha=id('timeline'),play=id('play');
+  cor.value=dados.cores.cor;mix.value=Math.round(dados.cores.intensidade*100);
+  const cores=()=>({cor:cor.value,intensidade:Number(mix.value)/100});
+  function pintar(){window.definirPigmento(cor.value,Number(mix.value)/100)}
+  function quadro(n){
+    q=Math.max(0,Math.min(1979,Math.round(n)));
+    window.render(q/60);linha.value=q;
+    id('time').value=(q/60).toFixed(2).replace('.',',')+' s / 33 s';
+    id('counter').value=q+' / 1979';
+    for(const b of document.querySelectorAll('[data-q]'))b.classList.toggle('on',q===+b.dataset.q);
+  }
+  function parar(){run=false;cancelAnimationFrame(animacao);play.textContent='Reproduzir'}
+  function atualizar(t){if(!run)return;quadro(base+(t-tempo)*.06);if(q===1979)parar();else animacao=requestAnimationFrame(atualizar)}
+  function ir(n){parar();quadro(n)}
+  function alternar(){
+    if(run)return parar();
+    base=q===1979?0:q;tempo=performance.now();run=true;play.textContent='Pausar';animacao=requestAnimationFrame(atualizar);
+  }
+  play.onclick=id('frame').onclick=alternar;
+  linha.oninput=()=>ir(+linha.value);
+  for(const b of document.querySelectorAll('[data-q]'))b.onclick=()=>ir(+b.dataset.q);
+  function mudar(){pintar();if(!run)quadro(q)}
+  function colorir(){if(+mix.value===0)mix.value=88;mudar()}
+  for(const b of document.querySelectorAll('[data-cor]')){
+    b.style.background=b.dataset.cor;b.onclick=()=>{cor.value=b.dataset.cor;colorir()};
+  }
+  mix.oninput=mudar;cor.oninput=colorir;
+  id('original').onclick=()=>{cor.value='#2462ff';mix.value=0;mudar()};
+  id('save').onclick=()=>download('cores.json','data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(cores(),null,2)));
+  id('export').onclick=()=>{parar();download('cartao-'+q+'.png',id('frame').toDataURL('image/png'))};
+  addEventListener('keydown',e=>{
+    if(e.target.matches('input,button'))return;
+    if(e.code==='Space'){e.preventDefault();alternar()}
+    if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();ir(q+(e.key==='ArrowLeft'?-1:1))}
+  });
+  pintar();quadro(q);id('loading').hidden=true;
+  return true;
+})().catch(e=>{id('loading').textContent='A cena 3D precisa de WebGL 2. Confira a aceleração gráfica no navegador ou assista ao MP4.';console.error(e.message);return false});
+</script>
+</html>
