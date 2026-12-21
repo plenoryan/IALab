@@ -65,6 +65,8 @@ ffmpeg -version | head -n 1
 - Definição clara do produto/tema, público-alvo e tom de comunicação.
 - Mensagem principal que o espectador precisa entender em 15–35 s.
 - Fontes factuais definidas quando o vídeo apresentar dados ou comparações.
+- Prompt inicial de contexto (base do vídeo):
+  > *"Você será um profissional de motion design para criar anúncios para redes sociais. O nome da marca é `<MARCA>`. Organize o projeto inteiro criando subpastas para separar referências, prompts e entregas."*
 
 **Saída:** briefing salvo em `prompts/` com título, subtítulo, duração e objetivo de fechamento.
 
@@ -72,7 +74,7 @@ ffmpeg -version | head -n 1
 
 ### Etapa 3 — Logo, identidade visual e *brand kit* (`1:39–2:35`)
 **Exige:**
-- Inspirações visuais salvas em `referencias/` (ex.: sites de marcas, buscas por *brand kit* e *design gráfico* no Pinterest).
+- Inspirações visuais salvas em `referencias/` buscando no Pinterest pelas **3 palavras-chave**: `brand kit`, `graphic design` e o nome de uma marca admirada (ex.: *Revolut*).
 - Logo/emblema em **SVG** (`cena/marca.svg`) com `viewBox` limpo.
 - Paleta editável em **`cores.json`** com hexadecimais de 6 dígitos (`primaria`, `secundaria`, `destaque`, `alerta`, `fundo`, `intensidade`).
 - *Brand kit* consistente (tipografia, pesos, bordas arredondadas, estilo de ícones e materiais).
@@ -83,7 +85,7 @@ ffmpeg -version | head -n 1
 
 ### Etapa 4 — Planejar história e storyboard (`2:35–3:24`)
 **Exige:**
-- Estrutura clara de **começo, meio e fim**, definindo **o que se transforma no quê** em cada transição.
+- Estrutura clara de **começo, meio e fim**, definindo **o que se transforma no quê** em cada transição (ex.: baralho de cartões → celular enviando dinheiro → globo → logo).
 - Tabela temporal exata (`0` até `DURACAO * 60 - 1` quadros) no formato de `EDICAO.md`:
 
 | Tempo | Quadros (60 fps) | Ato / Cena | O que acontece | Transição para a próxima | Módulo |
@@ -96,9 +98,9 @@ ffmpeg -version | head -n 1
 
 ### Etapa 5 — Estudar referências quadro a quadro (`3:25–4:13`)
 **Exige:**
-- Reunir anúncios de referência (ex.: *Coinbase*, *Polymarket*, `LABS-Rasante.mp4`) em `referencias/`.
-- Analisar **quadro a quadro**: movimentos de câmera, curva de velocidade, uso de cores, profundidade e transições.
-- Replicar os trechos-chave antes de consolidar o estilo.
+- Reunir anúncios de concorrentes/nicho no Pinterest (ex.: *Coinbase*, *Polymarket*, `LABS-Rasante.mp4`) em `referencias/`.
+- Analisar **quadro a quadro**: velocidade, cores, transições e como uma cena se conecta à próxima.
+- **Registrar tudo e tentar recriar as referências** antes de transformar em Skill.
 - Padrões técnicos reais identificados no código de `99phx/cartao-labs`:
   - **Splines cúbicas uniformes (`cena/curva.js`)**: função `spline(input)` com inversão por busca binária (26 iterações) para interpolar posições, alturas e rotações sem quinas.
   - **Remapeamento de tempo quíntico (`cena/velocidade.js`)**: função `relogio(q)` com tabela `nos = [quadro, desvio, velocidadeRelativa]` (Hermite de 5º grau) para criar *speed ramps* orgânicos.
@@ -112,18 +114,18 @@ ffmpeg -version | head -n 1
 
 ### Etapa 6 — Salvar o estilo em uma Skill (`4:14–4:32`)
 **Exige:**
-- Criar `.agents/skills/<nome-da-skill>/SKILL.md` **após** validar o estudo da Etapa 5, contendo:
+- Criar `.agents/skills/<nome-da-skill>/SKILL.md` **após** replicar e ajustar as referências da Etapa 5, contendo:
   - Frontmatter YAML (`name`, `description`).
-  - Regras técnicas de movimento, curvas, profundidade, cores e acabamento.
+  - Regras técnicas de movimento, curvas, profundidade, cores e acabamento (a IA pode pesquisar e descrever estilos técnicos para preencher a Skill).
   - Estrutura de arquivos e comandos exatos de compilação e render.
 
-**Critério de aceite:** acionar a Skill em um novo pedido gera uma animação coerente sem reexplicar o estilo.
+**Critério de aceite:** acionar a Skill (`$nome` no Codex / `/nome` no Claude) gera uma animação coerente sem reexplicar o estilo.
 
 ---
 
 ### Etapa 7 — Gerar a primeira versão (`4:33–5:14`)
 **Exige:**
-- Acionar a Skill para montar a estrutura modular (`cena/*.js`).
+- Acionar a Skill com as cenas/frames principais definidos e pedir para a IA **criar a transformação entre as cenas** coerente com o propósito da marca.
 - `compilar.mjs` gerando um **`estudio.html` 100% offline** (embutindo Three.js, fonte local, SVG e módulos).
 - Render de rascunho de um trecho curto salvo em `entregas/`.
 
@@ -142,12 +144,13 @@ node render.mjs rascunho.mp4 0 120 60 1
   ```bash
   ffmpeg -y -v error -ss <tempo> -i rascunho.mp4 -frames:v 1 check.png
   ```
-- Checklist de acabamento (baseado nos ajustes reais do vídeo):
-  - [ ] Ícones e elementos gráficos seguem estilo visual consistente?
-  - [ ] Cursor, cards e botões têm bordas arredondadas e proporções limpas?
-  - [ ] Materiais e superfícies têm riqueza visual (ex.: *liquid glass*, reflexos, holográfico/metálico)?
+- Checklist de acabamento (baseado nas rodadas reais do vídeo):
+  - [ ] Ícones consistentes (ex.: estilo Apple quando o contexto for UI mobile)?
+  - [ ] Cursor, cards e botões com bordas arredondadas e proporções limpas?
+  - [ ] Efeitos de material realistas (ex.: *liquid glass* na notificação, reflexo holográfico/arco-íris)?
+  - [ ] Fundo discreto (sem brigar visualmente com o objeto principal)?
   - [ ] Algum texto vaza do card, encosta na borda ou cruza um objeto 3D?
-  - [ ] Contraste e contador de capítulos estão corretos em todas as cenas?
+  - [ ] Contraste, ritmo (não ficar lento demais) e contador de capítulos corretos?
 
 **Critério de aceite:** todos os defeitos listados corrigidos e verificados em novos quadros extraídos.
 
@@ -155,9 +158,9 @@ node render.mjs rascunho.mp4 0 120 60 1
 
 ### Etapa 9 — Refinar fluidez, gráfico de velocidade, *depth map* e áudio (`6:18–7:58`)
 **Exige:**
-- **Gráfico de velocidade como referência**: usar curvas de aceleração/desaceleração (`spline()` / `relogio(q)`) para que fundo e transições sejam **contínuos** — evitando sensação de "troca de slides".
-- **Profundidade (*depth map* / paralaxe real)**: separar plano de fundo, objetos principais e primeiro plano para dar sensação real de profundidade durante o movimento da câmera.
-- **Múltiplas iterações**: ajustar movimentos específicos quadro a quadro até a transição ficar fluida.
+- **Gráfico de velocidade como referência**: enviar link/screenshot de curva de velocidade para ajustar aceleração/desaceleração (`spline()` / `relogio(q)`) e manter fundo e transições **contínuos** (sem "troca de slides").
+- **Depth map e desfoque realista (*blur*)**: diferenciar claramente o que está na frente e no fundo para melhorar profundidade e *blur* durante o movimento.
+- **Iteração real (~12 rodadas nos vídeos de referência)**: apontar cada movimento ou ícone fora do lugar e adaptar com referências pontuais até atingir o nível desejado.
 - **Motion blur temporal (`exposicao(q)`)**: aumentar o número de amostras por quadro e o ângulo de obturador nos trechos rápidos, *pans* laterais e cortes.
 - **Áudio e SFX sincronizados**: alinhar trilha, batidas, *whooshes* e impactos ao relógio da animação e aos cortes de cena (no `cartao-labs`, o áudio de referência é cortado com `-ss`/`-t` no FFmpeg).
 
@@ -174,8 +177,8 @@ ffprobe -v error -show_entries format=duration,size \
 
 ### Etapa 10 — Reutilizar e enriquecer a Skill (`7:59–9:50`)
 **Exige:**
-- Testar a Skill em temas variados (ex.: IA, hardware/fones, design de interiores, dados).
-- Salvar novos padrões visuais e técnicos aprendidos de volta na Skill.
+- Recriar vídeos em cenários variados (ex.: IA, fones, design de interiores, dados) para expandir a Skill além das poucas referências iniciais.
+- Salvar todos os novos padrões técnicos e estilos descobertos de volta na Skill.
 - Manter código-fonte, `SKILL.md`, `cores.json`, `referencias/`, `prompts/` e `.agents/environment.json` versionados no GitHub.
 
 ---
