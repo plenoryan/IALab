@@ -1,6 +1,7 @@
-import { amostrarTabela } from './curvas.js';
+import { spline, clamp } from './curvas.js';
 
-// Tabela de direção de câmera (inspira-se no padrão eixo[] de voo.js):
+// Direção de câmera contínua em B-spline cúbica (continuidade C²),
+// espelhando o padrão eixo[] + derivada tangente de cartao-labs/assets/cena/voo.js.
 // [tempo, posX, posY, posZ, lookX, lookY, lookZ, fov]
 export const eixoCamera = [
   [0.0,   0.0,  2.2, 13.0,   0.0,  0.4,  0.0, 44],
@@ -25,14 +26,25 @@ export const eixoCamera = [
   [30.0, -0.8,  2.6, 12.6,   0.0,  0.4,  0.0, 44],
 ];
 
+const curvaCamera = spline(eixoCamera);
+
 export function estadoCamera(t) {
-  const [px, py, pz, lx, ly, lz, fov] = amostrarTabela(eixoCamera, t);
+  const dt = 0.008;
+  const [px, py, pz, lx, ly, lz, fov] = curvaCamera(t);
+  const [pxA] = curvaCamera(clamp(t - dt, 0, 30));
+  const [pxB] = curvaCamera(clamp(t + dt, 0, 30));
+
+  // Derivada lateral para inclinação orgânica sutil (roll/bank) nas curvas
+  const velX = (pxB - pxA) / (2 * dt);
+  const roll = clamp(-velX * 0.0085, -0.045, 0.045);
+
   // Micro flutuação orgânica de lente de cinema
-  const driftX = Math.sin(t * 0.72) * 0.14;
-  const driftY = Math.cos(t * 0.58) * 0.08;
+  const driftX = Math.sin(t * 0.72) * 0.12;
+  const driftY = Math.cos(t * 0.58) * 0.07;
   return {
     pos: [px + driftX, py + driftY, pz],
     look: [lx, ly, lz],
     fov,
+    roll,
   };
 }

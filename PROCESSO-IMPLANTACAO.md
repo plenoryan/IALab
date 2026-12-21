@@ -191,9 +191,9 @@ ffprobe -v error -show_entries format=duration,size \
   - Etapa 2 (`0:39–1:38`): briefing e fontes verificadas de `politica-brasil`.
   - Etapa 3 (`1:39–2:35`): `marca.svg` + `cores.json` + seletor de temas no `estudio.html`.
   - Etapa 4 (`2:35–3:24`): estrutura modular em 6 cenas (`0–30 s`).
+  - Etapa 5 (`3:25–4:13`): estudo técnico salvo em `referencias/ESTUDO-MOTION-RASANTE.md` e módulos reais implementados e validados (`curvas.js` com `spline()`/`smoother()`/`gauss()`, `velocidade.js` com `relogio(q)`/`impulso()` e `camera.js` com B-spline C² e `roll` tangente).
   - Etapa 7 (`4:33–5:14`): `politica-brasil-3d/` compilável offline (`estudio.html`).
   - Etapa 8 (`5:15–6:17`): inspeção visual dos 6 quadros e correção de texto/enquadramento/contador.
 - **Pendente para atingir 100% do padrão técnico do vídeo:**
-  - Etapa 5 (`3:25–4:13`): incorporar `spline()` (`curva.js`), `relogio(q)` (`velocidade.js`) e orientação por tangente (`voo.js`) no template `editorial-3d`.
   - Etapa 6 (`4:14–4:32`): atualizar `.agents/skills/editorial-3d/SKILL.md` com as regras técnicas de movimento, gráfico de velocidade e obturador.
-  - Etapa 9 (`6:18–7:58`): substituir *fades* de HUD por transições espaciais contínuas com profundidade/*depth map*, sincronizar SFX aos cortes e renderizar com `exposicao(q)` (múltiplas amostras de *motion blur*, não apenas `amostras = 1`).
+  - Etapa 9 (`6:18–7:58`): substituir *fades* de HUD por transições espaciais contínuas com profundidade/*depth map*, conectar `velocidade.js` ao compilador/estúdio, sincronizar SFX aos cortes e renderizar com `exposicao(q)` (múltiplas amostras de *motion blur*, não apenas `amostras = 1`).
