@@ -1,0 +1,939 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Política no Brasil — Perspectiva Global</title>
+<style>
+  @font-face {
+    font-family: 'InterLocal';
+    src: url('../.agents/skills/cartao-labs/assets/cena/inter640.ttf') format('truetype');
+    font-weight: 100 900;
+    font-style: normal;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #05070c;
+    color: #f8fafc;
+    font-family: 'InterLocal', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .stage-wrap {
+    position: relative;
+    width: min(100vw, 1280px);
+    aspect-ratio: 16 / 9;
+    box-shadow: 0 30px 90px rgba(0,0,0,0.75);
+    border-radius: 12px;
+    overflow: hidden;
+    background: #07090f;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .controls {
+    margin-top: 14px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: min(94vw, 960px);
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    backdrop-filter: blur(12px);
+    padding: 10px 16px;
+    border-radius: 999px;
+  }
+  .controls button {
+    background: #10b981;
+    color: #052e1c;
+    border: none;
+    font-weight: 700;
+    font-size: 13px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    cursor: pointer;
+    min-width: 82px;
+    transition: transform .15s ease, background .15s ease;
+  }
+  .controls button.secondary {
+    background: rgba(148, 163, 184, 0.16);
+    color: #e2e8f0;
+    min-width: auto;
+  }
+  .controls button:hover { transform: scale(1.03); }
+  .controls input[type="range"] {
+    flex: 1;
+    accent-color: #10b981;
+    cursor: pointer;
+  }
+  .time {
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    color: #94a3b8;
+    min-width: 78px;
+    text-align: right;
+  }
+  body.headless .controls { display: none; }
+  body.headless .stage-wrap {
+    width: 1280px; height: 720px;
+    border-radius: 0; box-shadow: none;
+  }
+</style>
+</head>
+<body>
+  <div class="stage-wrap">
+    <canvas id="stage" width="1280" height="720"></canvas>
+  </div>
+  <div class="controls" id="controls">
+    <button id="playBtn">Pausar</button>
+    <button id="restartBtn" class="secondary">Reiniciar</button>
+    <input id="scrub" type="range" min="0" max="30" step="0.01" value="0" />
+    <span class="time" id="timeLabel">00.0 / 30.0s</span>
+  </div>
+
+<script>
+(() => {
+  const params = new URLSearchParams(location.search);
+  const headless = params.get('headless') === '1';
+  if (headless) document.body.classList.add('headless');
+
+  const W = 1280, H = 720;
+  const DURATION = 30.0;
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+
+  // --- Easing helpers ---
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const prog = (t, s, e) => clamp((t - s) / (e - s));
+  const easeOutExpo = x => x === 1 ? 1 : 1 - Math.pow(2, -10 * x);
+  const easeOutCubic = x => 1 - Math.pow(1 - x, 3);
+  const easeInOutCubic = x => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+  const easeInOutQuad = x => x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+
+  function fadeScene(t, start, end, fi = 0.5, fo = 0.45) {
+    if (t < start || t > end) return 0;
+    const a = prog(t, start, start + fi);
+    const b = 1 - prog(t, end - fo, end);
+    return Math.min(easeOutCubic(a), easeOutCubic(b));
+  }
+
+  // --- Color palette ---
+  const C = {
+    bg: '#07090f',
+    card: 'rgba(15, 23, 42, 0.72)',
+    border: 'rgba(148, 163, 184, 0.18)',
+    text: '#f8fafc',
+    muted: '#94a3b8',
+    dim: '#64748b',
+    green: '#10b981',
+    greenSoft: 'rgba(16, 185, 129, 0.16)',
+    amber: '#f59e0b',
+    amberSoft: 'rgba(245, 158, 11, 0.16)',
+    blue: '#38bdf8',
+    blueSoft: 'rgba(56, 189, 248, 0.16)',
+    red: '#f43f5e',
+    redSoft: 'rgba(244, 63, 94, 0.14)',
+  };
+
+  // --- Typography helpers ---
+  const FONT = `'InterLocal', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif`;
+
+  function setFont(size, weight = 500) {
+    ctx.font = `${weight} ${size}px ${FONT}`;
+  }
+
+  function drawRoundedRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+  }
+
+  function wrapText(text, x, y, maxWidth, lineHeight) {
+    const words = text.split(' ');
+    let line = '';
+    let cy = y;
+    for (let i = 0; i < words.length; i++) {
+      const test = line ? line + ' ' + words[i] : words[i];
+      if (ctx.measureText(test).width > maxWidth && line) {
+        ctx.fillText(line, x, cy);
+        line = words[i];
+        cy += lineHeight;
+      } else {
+        line = test;
+      }
+    }
+    if (line) ctx.fillText(line, x, cy);
+    return cy;
+  }
+
+  function drawPill(x, y, text, color, bg) {
+    setFont(12, 700);
+    const tw = ctx.measureText(text).width;
+    const pw = tw + 24, ph = 28;
+    drawRoundedRect(x, y, pw, ph, 14);
+    ctx.fillStyle = bg;
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.globalAlpha *= 0.85;
+    ctx.stroke();
+    ctx.globalAlpha /= 0.85;
+    ctx.fillStyle = color;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x + 12, y + ph / 2 + 0.5);
+    ctx.textBaseline = 'alphabetic';
+    return pw;
+  }
+
+  // --- Atmospheric background ---
+  function drawBackground(t) {
+    ctx.fillStyle = C.bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle animated glowing orbs
+    const g1x = W * (0.22 + 0.06 * Math.sin(t * 0.35));
+    const g1y = H * (0.25 + 0.08 * Math.cos(t * 0.28));
+    const g1 = ctx.createRadialGradient(g1x, g1y, 10, g1x, g1y, 520);
+    g1.addColorStop(0, 'rgba(16, 185, 129, 0.14)');
+    g1.addColorStop(1, 'rgba(16, 185, 129, 0)');
+    ctx.fillStyle = g1;
+    ctx.fillRect(0, 0, W, H);
+
+    const g2x = W * (0.80 + 0.05 * Math.cos(t * 0.31));
+    const g2y = H * (0.72 + 0.07 * Math.sin(t * 0.24));
+    const g2 = ctx.createRadialGradient(g2x, g2y, 10, g2x, g2y, 540);
+    g2.addColorStop(0, 'rgba(56, 189, 248, 0.13)');
+    g2.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = g2;
+    ctx.fillRect(0, 0, W, H);
+
+    const g3x = W * (0.52 + 0.04 * Math.sin(t * 0.42 + 1.2));
+    const g3y = H * 0.12;
+    const g3 = ctx.createRadialGradient(g3x, g3y, 10, g3x, g3y, 380);
+    g3.addColorStop(0, 'rgba(245, 158, 11, 0.07)');
+    g3.addColorStop(1, 'rgba(245, 158, 11, 0)');
+    ctx.fillStyle = g3;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle editorial grid
+    ctx.save();
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.045)';
+    ctx.lineWidth = 1;
+    const step = 64;
+    const ox = (t * 6) % step;
+    for (let x = -step + ox; x < W + step; x += step) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    }
+    for (let y = 0; y < H; y += step) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+    ctx.restore();
+
+    // Soft vignette
+    const vig = ctx.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, W * 0.72);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(2,4,8,0.62)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // --- Chrome / Progress Header ---
+  function drawChrome(t) {
+    ctx.save();
+    // Top thin timeline progress bar
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.12)';
+    ctx.fillRect(0, 0, W, 3);
+    const barGrad = ctx.createLinearGradient(0, 0, W, 0);
+    barGrad.addColorStop(0, C.green);
+    barGrad.addColorStop(0.5, C.blue);
+    barGrad.addColorStop(1, C.amber);
+    ctx.fillStyle = barGrad;
+    ctx.fillRect(0, 0, W * clamp(t / DURATION), 3);
+
+    // Subtle footer source bar (after intro)
+    if (t > 4.2 && t < 26.2) {
+      ctx.globalAlpha = 0.72;
+      setFont(12, 500);
+      ctx.fillStyle = C.dim;
+      ctx.fillText('ANÁLISE HISTÓRICA E COMPARATIVA  ·  DADOS DE REFERÊNCIA', 72, H - 30);
+      const num = t < 10.0 ? '01' : t < 15.5 ? '02' : t < 21.0 ? '03' : '04';
+      const label = `${num} / 04`;
+      ctx.textAlign = 'right';
+      ctx.fillStyle = C.muted;
+      ctx.fillText(label, W - 72, H - 30);
+      ctx.textAlign = 'left';
+    }
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SCENE 1 (0.0 – 4.5s): Abertura Cinematográfica
+  // =========================================================================
+  function drawScene1(t) {
+    const a = fadeScene(t, 0, 4.6, 0.35, 0.55);
+    if (a <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = a;
+
+    // Animated accent lines radiating behind title
+    const lineP = easeOutExpo(prog(t, 0.1, 1.4));
+    ctx.strokeStyle = 'rgba(16, 185, 129, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - 220 * lineP, 200);
+    ctx.lineTo(W / 2 + 220 * lineP, 200);
+    ctx.stroke();
+
+    // Eyebrow pill
+    const pillA = easeOutCubic(prog(t, 0.15, 0.75));
+    ctx.save();
+    ctx.globalAlpha = a * pillA;
+    ctx.translate(0, lerp(16, 0, pillA));
+    const pw = 232;
+    drawPill((W - pw) / 2, 146, 'SÍNTESE HISTÓRICA  ·  1960–2026', C.green, C.greenSoft);
+    ctx.restore();
+
+    // Main Title
+    const t1 = easeOutExpo(prog(t, 0.35, 1.25));
+    ctx.save();
+    ctx.globalAlpha = a * t1;
+    ctx.translate(0, lerp(36, 0, t1));
+    ctx.textAlign = 'center';
+    setFont(78, 800);
+    ctx.fillStyle = C.text;
+    ctx.fillText('Política no Brasil', W / 2, 308);
+    ctx.restore();
+
+    // Subtitle
+    const t2 = easeOutExpo(prog(t, 0.7, 1.6));
+    ctx.save();
+    ctx.globalAlpha = a * t2;
+    ctx.translate(0, lerp(24, 0, t2));
+    ctx.textAlign = 'center';
+    setFont(27, 400);
+    ctx.fillStyle = C.muted;
+    ctx.fillText('Acertos, gargalos e lições da história global', W / 2, 368);
+    ctx.restore();
+
+    // Sources row
+    const t3 = easeOutCubic(prog(t, 1.3, 2.2));
+    ctx.save();
+    ctx.globalAlpha = a * t3;
+    ctx.textAlign = 'center';
+    setFont(13, 600);
+    ctx.fillStyle = C.dim;
+    ctx.fillText('FONTES:  BANCO MUNDIAL  ·  FMI  ·  OCDE  ·  BANCO CENTRAL DO BRASIL  ·  V-DEM INSTITUTE', W / 2, 540);
+    ctx.restore();
+
+    // Subtle geometric globe arcs
+    const arcP = easeInOutCubic(prog(t, 0.2, 2.4));
+    ctx.save();
+    ctx.translate(W / 2, 465);
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 260 + i * 95, 36 + i * 18, 0, Math.PI, Math.PI + Math.PI * arcP);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SCENE 2 (4.5 – 10.0s): A Divergência (1960 vs. 2025)
+  // =========================================================================
+  function drawScene2(t) {
+    const a = fadeScene(t, 4.4, 10.1, 0.5, 0.5);
+    if (a <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = a;
+
+    const headP = easeOutExpo(prog(t, 4.45, 5.25));
+    ctx.save();
+    ctx.translate(0, lerp(24, 0, headP));
+    drawPill(72, 62, 'BANCO MUNDIAL  ·  PIB PER CAPITA NOMINAL', C.blue, C.blueSoft);
+    setFont(42, 800);
+    ctx.fillStyle = C.text;
+    ctx.fillText('A armadilha da renda média', 72, 146);
+    setFont(19, 400);
+    ctx.fillStyle = C.muted;
+    ctx.fillText('Em 1960, o Brasil tinha renda média superior à da Coreia do Sul. Em seis décadas, as trajetórias divergiram.', 72, 184);
+    ctx.restore();
+
+    // Two comparison cards: 1960 and 2025
+    const drawCompCard = (x, y, w, h, year, brVal, krVal, maxVal, brLabel, krLabel, animStart, highlightNote) => {
+      const cp = easeOutExpo(prog(t, animStart, animStart + 1.0));
+      ctx.save();
+      ctx.globalAlpha = a * cp;
+      ctx.translate(0, lerp(30, 0, cp));
+      drawRoundedRect(x, y, w, h, 20);
+      ctx.fillStyle = C.card;
+      ctx.fill();
+      ctx.strokeStyle = C.border;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      setFont(16, 700);
+      ctx.fillStyle = C.muted;
+      ctx.fillText(year, x + 32, y + 46);
+
+      // Bars
+      const barX = x + 32, maxBarW = w - 64;
+      const fillP = easeOutExpo(prog(t, animStart + 0.3, animStart + 1.6));
+
+      // Brazil bar
+      setFont(15, 600);
+      ctx.fillStyle = C.text;
+      ctx.fillText('Brasil', barX, y + 104);
+      ctx.textAlign = 'right';
+      setFont(22, 800);
+      ctx.fillStyle = C.green;
+      const curBr = Math.round(brVal * fillP);
+      ctx.fillText(brLabel(curBr), barX + maxBarW, y + 104);
+      ctx.textAlign = 'left';
+
+      drawRoundedRect(barX, y + 120, maxBarW, 24, 8);
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.fill();
+      const brW = Math.max(12, (brVal / maxVal) * maxBarW * fillP);
+      drawRoundedRect(barX, y + 120, brW, 24, 8);
+      const bGrad = ctx.createLinearGradient(barX, 0, barX + brW, 0);
+      bGrad.addColorStop(0, '#059669');
+      bGrad.addColorStop(1, '#34d399');
+      ctx.fillStyle = bGrad;
+      ctx.fill();
+
+      // South Korea bar
+      setFont(15, 600);
+      ctx.fillStyle = C.text;
+      ctx.fillText('Coreia do Sul', barX, y + 194);
+      ctx.textAlign = 'right';
+      setFont(22, 800);
+      ctx.fillStyle = C.blue;
+      const curKr = Math.round(krVal * fillP);
+      ctx.fillText(krLabel(curKr), barX + maxBarW, y + 194);
+      ctx.textAlign = 'left';
+
+      drawRoundedRect(barX, y + 210, maxBarW, 24, 8);
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.fill();
+      const krW = Math.max(12, (krVal / maxVal) * maxBarW * fillP);
+      drawRoundedRect(barX, y + 210, krW, 24, 8);
+      const kGrad = ctx.createLinearGradient(barX, 0, barX + krW, 0);
+      kGrad.addColorStop(0, '#0284c7');
+      kGrad.addColorStop(1, '#38bdf8');
+      ctx.fillStyle = kGrad;
+      ctx.fill();
+
+      // Note
+      setFont(14, 500);
+      ctx.fillStyle = C.dim;
+      ctx.fillText(highlightNote, barX, y + h - 30);
+      ctx.restore();
+    };
+
+    const fmtUSD = n => `US$ ${n.toLocaleString('pt-BR')}`;
+    drawCompCard(72, 244, 540, 300, '1960  ·  PONTO DE PARTIDA', 235, 159, 300, fmtUSD, fmtUSD, 4.9, 'Brasil ~48% acima da Coreia do Sul (US$ correntes)');
+    drawCompCard(668, 244, 540, 300, '2025  ·  RESULTADO HISTÓRICO', 10713, 36227, 40000, fmtUSD, fmtUSD, 5.7, 'Coreia do Sul superou a renda média com foco em tecnologia');
+
+    // Bottom takeaway strip
+    const np = easeOutCubic(prog(t, 7.2, 8.2));
+    ctx.save();
+    ctx.globalAlpha = a * np;
+    drawRoundedRect(72, 574, W - 144, 68, 16);
+    ctx.fillStyle = 'rgba(245, 158, 11, 0.08)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    setFont(15, 600);
+    ctx.fillStyle = C.amber;
+    ctx.fillText('BANCO MUNDIAL (2024):', 98, 613);
+    setFont(15, 400);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillText('108 países enfrentam a armadilha da renda média. Educação, exportação e inovação diferenciam as transições.', 294, 613);
+    ctx.restore();
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SCENE 3 (10.0 – 15.5s): Hiperinflação → Plano Real
+  // =========================================================================
+  function drawScene3(t) {
+    const a = fadeScene(t, 9.9, 15.6, 0.5, 0.5);
+    if (a <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = a;
+
+    const headP = easeOutExpo(prog(t, 10.0, 10.8));
+    ctx.save();
+    ctx.translate(0, lerp(24, 0, headP));
+    drawPill(72, 62, 'BANCO CENTRAL DO BRASIL & IBGE  ·  IPCA', C.green, C.greenSoft);
+    setFont(42, 800);
+    ctx.fillStyle = C.text;
+    ctx.fillText('Do fracasso à estabilização monetária', 72, 146);
+    setFont(19, 400);
+    ctx.fillStyle = C.muted;
+    ctx.fillText('Após 6 planos frustrados (1985–1993), o Plano Real encerrou a hiperinflação crônica em 1994.', 72, 184);
+    ctx.restore();
+
+    // Animated chart card
+    const cx = 72, cy = 228, cw = W - 144, ch = 310;
+    drawRoundedRect(cx, cy, cw, ch, 20);
+    ctx.fillStyle = C.card;
+    ctx.fill();
+    ctx.strokeStyle = C.border;
+    ctx.stroke();
+
+    // Plot inflation curve (schematic to real milestones)
+    const pts = [
+      { label: '1986\nCruzado', v: 65, x: 0.08 },
+      { label: '1990\nCollor', v: 1476, x: 0.28 },
+      { label: '1993\nIPCA', v: 2477, x: 0.45 },
+      { label: 'Jun/1994\nPico', v: 4922, x: 0.62, peak: true },
+      { label: 'Dez/1994\nReal', v: 916, x: 0.77 },
+      { label: '1995\nEstabil.', v: 22, x: 0.92, ok: true },
+    ];
+    const plotX = cx + 64, plotW = cw - 128;
+    const plotY = cy + 62, plotH = ch - 134;
+
+    // Horizontal reference lines
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.1)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+      const yy = plotY + (plotH * i) / 4;
+      ctx.beginPath(); ctx.moveTo(plotX, yy); ctx.lineTo(plotX + plotW, yy); ctx.stroke();
+    }
+
+    const lineP = easeInOutCubic(prog(t, 10.6, 13.4));
+    const maxV = 5300;
+    const coords = pts.map(p => ({
+      ...p,
+      px: plotX + p.x * plotW,
+      py: plotY + plotH - (p.v / maxV) * plotH
+    }));
+
+    // Draw area fill + stroke up to lineP
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(plotX - 20, plotY - 40, (plotW + 40) * lineP, plotH + 90);
+    ctx.clip();
+
+    // Gradient area
+    const areaGrad = ctx.createLinearGradient(plotX, plotY, plotX + plotW, plotY);
+    areaGrad.addColorStop(0, 'rgba(244, 63, 94, 0.25)');
+    areaGrad.addColorStop(0.62, 'rgba(245, 158, 11, 0.22)');
+    areaGrad.addColorStop(1, 'rgba(16, 185, 129, 0.22)');
+
+    ctx.beginPath();
+    ctx.moveTo(coords[0].px, plotY + plotH);
+    coords.forEach(c => ctx.lineTo(c.px, c.py));
+    ctx.lineTo(coords[coords.length - 1].px, plotY + plotH);
+    ctx.closePath();
+    ctx.fillStyle = areaGrad;
+    ctx.fill();
+
+    // Line stroke
+    const strokeGrad = ctx.createLinearGradient(plotX, 0, plotX + plotW, 0);
+    strokeGrad.addColorStop(0, C.red);
+    strokeGrad.addColorStop(0.62, C.amber);
+    strokeGrad.addColorStop(1, C.green);
+    ctx.strokeStyle = strokeGrad;
+    ctx.lineWidth = 4.5;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    coords.forEach((c, i) => i === 0 ? ctx.moveTo(c.px, c.py) : ctx.lineTo(c.px, c.py));
+    ctx.stroke();
+    ctx.restore();
+
+    // Dots & labels
+    coords.forEach(c => {
+      if (lineP < c.x - 0.03) return;
+      const dp = easeOutExpo(clamp((lineP - (c.x - 0.05)) / 0.12));
+      ctx.save();
+      ctx.globalAlpha = a * dp;
+      ctx.beginPath();
+      ctx.arc(c.px, c.py, c.peak || c.ok ? 8 : 5.5, 0, Math.PI * 2);
+      ctx.fillStyle = c.ok ? C.green : c.peak ? C.red : C.amber;
+      ctx.fill();
+      ctx.strokeStyle = C.bg;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      setFont(c.peak || c.ok ? 19 : 14, c.peak || c.ok ? 800 : 700);
+      ctx.fillStyle = c.ok ? C.green : c.peak ? '#fb7185' : C.text;
+      ctx.fillText(`${c.v.toLocaleString('pt-BR')}%`, c.px, c.py - 16);
+
+      const lines = c.label.split('\n');
+      setFont(12, 600);
+      ctx.fillStyle = C.muted;
+      ctx.fillText(lines[0], c.px, plotY + plotH + 24);
+      ctx.fillStyle = C.dim;
+      ctx.fillText(lines[1], c.px, plotY + plotH + 42);
+      ctx.restore();
+    });
+
+    // Bottom cards: 3 institutional anchors
+    const anchors = [
+      { title: '1994 · URV e Real', desc: 'Unidade de conta que quebrou a inércia inflacionária' },
+      { title: '1999 · Metas e câmbio', desc: 'Câmbio flutuante e regime de metas de inflação' },
+      { title: 'Lição comparada', desc: 'Coordenação fiscal e credibilidade sustentam resultados' },
+    ];
+    anchors.forEach((item, i) => {
+      const ip = easeOutExpo(prog(t, 12.6 + i * 0.25, 13.4 + i * 0.25));
+      const bx = 72 + i * 388;
+      ctx.save();
+      ctx.globalAlpha = a * ip;
+      ctx.translate(0, lerp(18, 0, ip));
+      drawRoundedRect(bx, 566, 360, 82, 14);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+      ctx.fill();
+      ctx.strokeStyle = i === 2 ? 'rgba(16, 185, 129, 0.4)' : C.border;
+      ctx.stroke();
+      setFont(15, 700);
+      ctx.fillStyle = i === 2 ? C.green : C.text;
+      ctx.fillText(item.title, bx + 20, 598);
+      setFont(13, 400);
+      ctx.fillStyle = C.muted;
+      wrapText(item.desc, bx + 20, 622, 320, 18);
+      ctx.restore();
+    });
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SCENE 4 (15.5 – 21.0s): Avanços vs. Gargalos (OCDE & FMI)
+  // =========================================================================
+  function drawScene4(t) {
+    const a = fadeScene(t, 15.4, 21.1, 0.5, 0.5);
+    if (a <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = a;
+
+    const headP = easeOutExpo(prog(t, 15.5, 16.3));
+    ctx.save();
+    ctx.translate(0, lerp(24, 0, headP));
+    drawPill(72, 62, 'OCDE & FMI  ·  DIAGNÓSTICO ESTRUTURAL', C.amber, C.amberSoft);
+    setFont(42, 800);
+    ctx.fillStyle = C.text;
+    ctx.fillText('Avanços recentes e gargalos persistentes', 72, 146);
+    setFont(19, 400);
+    ctx.fillStyle = C.muted;
+    ctx.fillText('Relatórios internacionais apontam reformas relevantes, mas produtividade e contas públicas seguem sob pressão.', 72, 184);
+    ctx.restore();
+
+    const drawListCard = (x, title, badge, color, soft, items, startT) => {
+      const cp = easeOutExpo(prog(t, startT, startT + 0.8));
+      ctx.save();
+      ctx.globalAlpha = a * cp;
+      ctx.translate(0, lerp(26, 0, cp));
+      drawRoundedRect(x, 232, 540, 396, 20);
+      ctx.fillStyle = C.card;
+      ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = a * cp * 0.4;
+      ctx.stroke();
+      ctx.globalAlpha = a * cp;
+
+      drawPill(x + 30, 262, badge, color, soft);
+      setFont(26, 800);
+      ctx.fillStyle = C.text;
+      ctx.fillText(title, x + 30, 330);
+
+      items.forEach((it, idx) => {
+        const ip = easeOutCubic(prog(t, startT + 0.4 + idx * 0.32, startT + 1.0 + idx * 0.32));
+        const iy = 382 + idx * 78;
+        ctx.save();
+        ctx.globalAlpha = a * cp * ip;
+        ctx.translate(lerp(-12, 0, ip), 0);
+
+        // Icon dot
+        ctx.beginPath();
+        ctx.arc(x + 38, iy - 4, 6, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+
+        setFont(17, 700);
+        ctx.fillStyle = C.text;
+        ctx.fillText(it.h, x + 58, iy);
+        setFont(14, 400);
+        ctx.fillStyle = C.muted;
+        wrapText(it.d, x + 58, iy + 24, 444, 20);
+        ctx.restore();
+      });
+      ctx.restore();
+    };
+
+    drawListCard(
+      72,
+      'Sinais de avanço',
+      'FATORES POSITIVOS',
+      C.green,
+      C.greenSoft,
+      [
+        { h: 'Reforma tributária do consumo (2024)', d: 'Aprovada pelo Congresso; simplificação tende a reduzir custos e distorções (OCDE / Banco Mundial).' },
+        { h: 'Sistema financeiro resiliente', d: 'Margens de segurança elevadas e histórico de controle monetário desde 1999 (OCDE).' },
+        { h: 'Escala econômica global', d: 'Cerca de 1,96% do PIB mundial em 2025, com liderança no agronegócio e energia limpa.' },
+      ],
+      15.9
+    );
+
+    drawListCard(
+      668,
+      'Desafios estruturais',
+      'PONTOS DE ATENÇÃO',
+      C.amber,
+      C.amberSoft,
+      [
+        { h: 'Baixa produtividade em todos os setores', d: 'O FMI destaca que o gargalo é como as empresas produzem: inovação, crédito e concorrência.' },
+        { h: 'Pressão fiscal e dívida pública elevada', d: 'A OCDE recomenda âncora fiscal crível e maior eficiência do gasto público.' },
+        { h: 'Infraestrutura e abertura comercial', d: 'Investimento público e privado ainda abaixo do necessário para fechar lacunas logísticas.' },
+      ],
+      16.4
+    );
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SCENE 5 (21.0 – 26.0s): Instituições e Democracia (V-Dem 2026)
+  // =========================================================================
+  function drawScene5(t) {
+    const a = fadeScene(t, 20.9, 26.1, 0.5, 0.5);
+    if (a <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = a;
+
+    const headP = easeOutExpo(prog(t, 21.0, 21.8));
+    ctx.save();
+    ctx.translate(0, lerp(24, 0, headP));
+    drawPill(72, 62, 'V-DEM INSTITUTE  ·  DEMOCRACY REPORT 2026', C.blue, C.blueSoft);
+    setFont(42, 800);
+    ctx.fillStyle = C.text;
+    ctx.fillText('Resiliência institucional em contexto global', 72, 146);
+    setFont(19, 400);
+    ctx.fillStyle = C.muted;
+    ctx.fillText('Enquanto mais países registram retração democrática na última década, o Brasil apresenta recuperação parcial.', 72, 184);
+    ctx.restore();
+
+    // Central schematic visualization card
+    const cx = 72, cy = 232, cw = W - 144, ch = 392;
+    drawRoundedRect(cx, cy, cw, ch, 20);
+    ctx.fillStyle = C.card;
+    ctx.fill();
+    ctx.strokeStyle = C.border;
+    ctx.stroke();
+
+    // Three phase columns inside the card
+    const phases = [
+      { tag: 'CENÁRIO GLOBAL', title: 'Onda de autocratização', color: C.red, desc: 'O V-Dem registra mais países com quedas do que avanços em índices democráticos nos últimos 10 anos.' },
+      { tag: 'TRAJETÓRIA BRASIL', title: 'Reversão ("U-turn")', color: C.blue, desc: 'Classificado como um dos poucos casos de retomada após período recente de deterioração institucional.' },
+      { tag: 'LIMITES ATUAIS', title: 'Recuperação parcial', color: C.amber, desc: 'Analistas alertam: o funcionamento institucional foi recomposto, mas causas da polarização seguem abertas.' },
+    ];
+
+    phases.forEach((ph, i) => {
+      const pp = easeOutExpo(prog(t, 21.4 + i * 0.45, 22.3 + i * 0.45));
+      const bx = cx + 36 + i * 366;
+      ctx.save();
+      ctx.globalAlpha = a * pp;
+      ctx.translate(0, lerp(20, 0, pp));
+
+      drawRoundedRect(bx, cy + 40, 336, 206, 16);
+      ctx.fillStyle = 'rgba(255,255,255,0.03)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(148,163,184,0.16)';
+      ctx.stroke();
+
+      setFont(12, 700);
+      ctx.fillStyle = ph.color;
+      ctx.fillText(ph.tag, bx + 22, cy + 74);
+
+      setFont(22, 800);
+      ctx.fillStyle = C.text;
+      ctx.fillText(ph.title, bx + 22, cy + 112);
+
+      setFont(14, 400);
+      ctx.fillStyle = C.muted;
+      wrapText(ph.desc, bx + 22, cy + 144, 290, 22);
+      ctx.restore();
+    });
+
+    // Schematic wave graph below the 3 columns
+    const gx = cx + 40, gw = cw - 80, gy = cy + 318;
+    const wp = easeInOutCubic(prog(t, 22.1, 24.6));
+    ctx.save();
+    ctx.strokeStyle = 'rgba(148,163,184,0.16)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx + gw, gy); ctx.stroke();
+
+    ctx.beginPath();
+    ctx.rect(gx, gy - 60, gw * wp, 120);
+    ctx.clip();
+
+    // Global trend (gentle decline)
+    ctx.strokeStyle = C.red;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.moveTo(gx, gy - 26);
+    ctx.bezierCurveTo(gx + gw * 0.35, gy - 18, gx + gw * 0.65, gy + 12, gx + gw, gy + 28);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Brazil U-turn schematic curve
+    ctx.strokeStyle = C.blue;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(gx, gy - 20);
+    ctx.bezierCurveTo(gx + gw * 0.32, gy + 46, gx + gw * 0.60, gy + 36, gx + gw * 0.92, gy - 12);
+    ctx.stroke();
+    ctx.restore();
+
+    setFont(12, 600);
+    ctx.fillStyle = C.red;
+    ctx.fillText('— Tendência global média (V-Dem, última década)', gx, cy + 372);
+    ctx.fillStyle = C.blue;
+    ctx.fillText('— Trajetória qualitativa de recomposição (Brasil)', gx + 360, cy + 372);
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // SCENE 6 (26.0 – 30.0s): Fechamento
+  // =========================================================================
+  function drawScene6(t) {
+    const a = fadeScene(t, 25.9, 30.0, 0.55, 0.2);
+    if (a <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = a;
+
+    const p1 = easeOutExpo(prog(t, 26.05, 27.0));
+    ctx.save();
+    ctx.globalAlpha = a * p1;
+    ctx.translate(0, lerp(28, 0, p1));
+    ctx.textAlign = 'center';
+    setFont(13, 700);
+    ctx.fillStyle = C.green;
+    ctx.fillText('LIÇÃO DA HISTÓRIA COMPARADA', W / 2, 232);
+
+    setFont(48, 800);
+    ctx.fillStyle = C.text;
+    ctx.fillText('Instituições previsíveis,', W / 2, 304);
+    ctx.fillText('produtividade e educação.', W / 2, 366);
+    ctx.restore();
+
+    const p2 = easeOutCubic(prog(t, 26.8, 27.8));
+    ctx.save();
+    ctx.globalAlpha = a * p2;
+    ctx.textAlign = 'center';
+    setFont(20, 400);
+    ctx.fillStyle = C.muted;
+    ctx.fillText('É a combinação de estabilidade, reformas duradouras e confiança institucional', W / 2, 428);
+    ctx.fillText('que define quais países avançam — e quais ficam estagnados.', W / 2, 458);
+    ctx.restore();
+
+    // Accent bar
+    const lp = easeOutExpo(prog(t, 27.2, 28.4));
+    ctx.strokeStyle = 'rgba(16, 185, 129, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - 140 * lp, 512);
+    ctx.lineTo(W / 2 + 140 * lp, 512);
+    ctx.stroke();
+
+    // Credits
+    ctx.textAlign = 'center';
+    setFont(12, 500);
+    ctx.fillStyle = C.dim;
+    ctx.fillText('Fontes: Banco Mundial (WDI / Middle-Income Trap)  ·  FMI  ·  OCDE (Economic Surveys Brazil)  ·  BCB / IBGE  ·  V-Dem Institute (2026)', W / 2, 560);
+    ctx.fillStyle = '#475569';
+    ctx.fillText('IALab Motion Design  ·  Renderizado com Canvas 2D + Playwright + FFmpeg', W / 2, 588);
+
+    ctx.restore();
+  }
+
+  // --- Main render entry point ---
+  function renderFrame(t) {
+    const time = clamp(t, 0, DURATION);
+    drawBackground(time);
+    drawScene1(time);
+    drawScene2(time);
+    drawScene3(time);
+    drawScene4(time);
+    drawScene5(time);
+    drawScene6(time);
+    drawChrome(time);
+  }
+
+  window.renderFrame = renderFrame;
+  window.DURATION = DURATION;
+  window.ready = true;
+
+  // --- Interactive playback loop ---
+  let playing = !headless;
+  let currentTime = 0;
+  let lastTs = null;
+  const playBtn = document.getElementById('playBtn');
+  const restartBtn = document.getElementById('restartBtn');
+  const scrub = document.getElementById('scrub');
+  const timeLabel = document.getElementById('timeLabel');
+
+  function updateUI() {
+    scrub.value = currentTime.toFixed(2);
+    timeLabel.textContent = `${currentTime.toFixed(1).padStart(4, '0')} / ${DURATION.toFixed(1)}s`;
+    playBtn.textContent = playing ? 'Pausar' : 'Reproduzir';
+  }
+
+  function tick(ts) {
+    if (lastTs == null) lastTs = ts;
+    const dt = (ts - lastTs) / 1000;
+    lastTs = ts;
+    if (playing) {
+      currentTime += dt;
+      if (currentTime >= DURATION) {
+        currentTime = DURATION;
+        playing = false;
+      }
+    }
+    renderFrame(currentTime);
+    updateUI();
+    requestAnimationFrame(tick);
+  }
+
+  playBtn.addEventListener('click', () => {
+    if (currentTime >= DURATION) currentTime = 0;
+    playing = !playing;
+    updateUI();
+  });
+  restartBtn.addEventListener('click', () => {
+    currentTime = 0;
+    playing = true;
+    updateUI();
+  });
+  scrub.addEventListener('input', () => {
+    currentTime = parseFloat(scrub.value);
+    renderFrame(currentTime);
+    updateUI();
+  });
+
+  if (headless) {
+    renderFrame(0);
+  } else {
+    requestAnimationFrame(tick);
+  }
+})();
+</script>
+</body>
+</html>
