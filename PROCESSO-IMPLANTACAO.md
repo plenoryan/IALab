@@ -196,5 +196,6 @@ ffprobe -v error -show_entries format=duration,size \
   - Etapa 7 (`4:33–5:14`): `politica-brasil-3d/` compilável offline (`estudio.html`).
   - Etapa 8 (`5:15–6:17`): inspeção visual dos 6 quadros e correção de texto/enquadramento/contador.
   - Etapa 9 (`6:18–7:58`): `velocidade.js` integrado ao compilador/estúdio (`tempoRemapeado`), `roll` tangente da câmera, névoa/FOV/escala reativos à velocidade e `exposicao(q)` adaptativo (`n=4, obt=0.58` nas transições) renderizando `politica-brasil-3d-v2.mp4` em 60 fps.
-- **Evolução contínua (Etapa 10 — `7:59–9:50`):**
-  - Reutilizar a Skill `editorial-3d` em novos cenários (IA, produto/hardware, dados) e salvar novos estilos em `referencias/`.
+  - Etapa 10 (`7:59–9:50`): gerador de 1 comando (`.agents/skills/editorial-3d/scripts/novo-projeto.mjs`), template de prompt (`prompts/TEMPLATE-NOVO-VIDEO.md`) e segundo projeto de reuso (`ia-hardware-3d/` — *AURA Audio*, paleta *Coral Studio*) validados com render de teste em 60 fps.
+
+> **Status geral:** Etapas **1 a 10 concluídas**. O repositório está pronto para criar novos vídeos 3D apenas trocando `dados.js`, `marca.svg` e `cores.json` (e evoluindo a Skill a cada novo cenário).

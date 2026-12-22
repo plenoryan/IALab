@@ -50,7 +50,10 @@ Skill reutilizável consolidada após o estudo técnico da referência [`LABS-Ra
 
 ## 4. Como criar e validar um novo vídeo
 
-1. Copie `politica-brasil-3d/` para uma nova pasta (ex.: `meu-tema-3d/`).
+1. Gere uma nova pasta em 1 comando a partir do template (com cor primária opcional):
+   ```bash
+   node .agents/skills/editorial-3d/scripts/novo-projeto.mjs meu-tema-3d "#ff613d"
+   ```
 2. Edite `cena/dados.js`, `cena/marca.svg` e `cores.json`.
 3. Ajuste os nós de `eixoCamera` em `cena/camera.js` e `nos` em `cena/velocidade.js` se a duração ou o ritmo mudarem.
 4. Compile o estúdio offline e gere o áudio:

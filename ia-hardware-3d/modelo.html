@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Estúdio 3D — Política no Brasil</title>
+<style>
+  @font-face {
+    font-family: 'InterLocal';
+    src: url('INTER_LOCAL') format('truetype');
+    font-weight: 100 900;
+    font-style: normal;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #04070d;
+    color: #f8fafc;
+    font-family: 'InterLocal', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    overflow: hidden;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .stage-wrap {
+    position: relative;
+    width: min(100vw, 1280px);
+    aspect-ratio: 16 / 9;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 32px 96px rgba(0,0,0,0.8);
+    background: #060911;
+  }
+  #saida { display: block; width: 100%; height: 100%; }
+  .panel {
+    margin-top: 12px;
+    width: min(96vw, 1080px);
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+    background: rgba(15, 23, 42, 0.88);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    backdrop-filter: blur(12px);
+    padding: 10px 14px;
+    border-radius: 14px;
+    font-size: 12px;
+  }
+  button {
+    background: #10b981; color: #052e1c; border: none;
+    font-weight: 700; font-size: 12px; padding: 6px 12px;
+    border-radius: 999px; cursor: pointer;
+  }
+  button.sec { background: rgba(148, 163, 184, 0.16); color: #e2e8f0; }
+  button.chip { padding: 5px 10px; font-weight: 600; background: rgba(148,163,184,0.12); color: #cbd5e1; }
+  button.chip.active { outline: 2px solid #f8fafc; color: #fff; }
+  input[type="range"] { accent-color: #10b981; cursor: pointer; }
+  #scrub { flex: 1; min-width: 140px; }
+  .time { font-variant-numeric: tabular-nums; color: #94a3b8; min-width: 82px; text-align: right; }
+  .sep { width: 1px; height: 20px; background: rgba(148,163,184,0.2); }
+  label { display: flex; align-items: center; gap: 6px; color: #94a3b8; }
+  body.headless .panel { display: none; }
+  body.headless .stage-wrap { width: 1280px; height: 720px; border-radius: 0; box-shadow: none; }
+</style>
+</head>
+<body>
+  <div class="stage-wrap">
+    <canvas id="saida" width="1280" height="720"></canvas>
+  </div>
+  <div class="panel">
+    <button id="playBtn">Pausar</button>
+    <button id="restartBtn" class="sec">Reiniciar</button>
+    <input id="scrub" type="range" min="0" max="30" step="0.016" value="0" />
+    <span class="time" id="timeLabel">00.0 / 30.0s</span>
+    <span class="sep"></span>
+    <button class="chip active" data-tema="original">Original</button>
+    <button class="chip" data-tema="azul">Azul Global</button>
+    <button class="chip" data-tema="ambar">Âmbar Editorial</button>
+    <button class="chip" data-tema="coral">Coral Vivo</button>
+    <label>Luz <input id="mix" type="range" min="0" max="1" step="0.05" value="0.9" style="width:70px" /></label>
+    <button id="saveBtn" class="sec">Salvar cores</button>
+  </div>
+
+<script type="module">
+  const DADOS_LOCAIS_RAW = __DADOS_LOCAIS__;
+  const params = new URLSearchParams(location.search);
+  const headless = params.get('headless') === '1';
+  if (headless) document.body.classList.add('headless');
+
+  const W = 1280, H = 720;
+  const outCanvas = document.getElementById('saida');
+  const outCtx = outCanvas.getContext('2d');
+
+  // Offscreen canvases: 3D WebGL 2 + 2D HUD + accumulation buffer for motion blur
+  const glCanvas = document.createElement('canvas');
+  glCanvas.width = W; glCanvas.height = H;
+  const hudCanvas = document.createElement('canvas');
+  hudCanvas.width = W; hudCanvas.height = H;
+  const hudCtx = hudCanvas.getContext('2d');
+  const tmpCanvas = document.createElement('canvas');
+  tmpCanvas.width = W; tmpCanvas.height = H;
+  const tmpCtx = tmpCanvas.getContext('2d');
+
+  // Carrega os módulos locais como blob ES modules (100% offline, sem servidor!)
+  // Reaproveita three.core.min.js + three.module.min.js exatamente como o modelo local.
+  const blobUrls = {};
+  const srcMap = Object.fromEntries(DADOS_LOCAIS_RAW.modulos);
+
+  // Rewrite relative imports inside bundled modules to blob URLs
+  function makeBlob(name, code) {
+    const blob = new Blob([code], { type: 'text/javascript' });
+    blobUrls[name] = URL.createObjectURL(blob);
+    return blobUrls[name];
+  }
+
+  // Order ensures dependencies exist before dependents
+  makeBlob('lib/three.core.min.js', srcMap['lib/three.core.min.js']);
+  makeBlob(
+    'lib/three.module.min.js',
+    srcMap['lib/three.module.min.js'].replaceAll('./three.core.min.js', blobUrls['lib/three.core.min.js'])
+  );
+  makeBlob('curvas.js', srcMap['curvas.js']);
+  makeBlob('velocidade.js', srcMap['velocidade.js']);
+  makeBlob('dados.js', srcMap['dados.js']);
+  makeBlob('camera.js', srcMap['camera.js'].replaceAll('./curvas.js', blobUrls['curvas.js']));
+  makeBlob(
+    'cenas3d.js',
+    srcMap['cenas3d.js']
+      .replaceAll('./lib/three.module.min.js', blobUrls['lib/three.module.min.js'])
+      .replaceAll('./camera.js', blobUrls['camera.js'])
+      .replaceAll('./curvas.js', blobUrls['curvas.js'])
+  );
+  makeBlob(
+    'hud.js',
+    srcMap['hud.js']
+      .replaceAll('./dados.js', blobUrls['dados.js'])
+      .replaceAll('./curvas.js', blobUrls['curvas.js'])
+  );
+
+  const { DURACAO } = await import(blobUrls['curvas.js']);
+  const { tempoRemapeado } = await import(blobUrls['velocidade.js']);
+  const { criarCena3D } = await import(blobUrls['cenas3d.js']);
+  const { desenharHUD } = await import(blobUrls['hud.js']);
+
+  // Carrega marca.svg como Image
+  const logoImg = new Image();
+  logoImg.src = DADOS_LOCAIS_RAW.logoDataUrl;
+  await logoImg.decode().catch(() => {});
+
+  const TEMAS = {
+    original: { ...DADOS_LOCAIS_RAW.cores },
+    azul: { tema: 'Azul Global', primaria: '#38bdf8', secundaria: '#818cf8', destaque: '#22d3ee', alerta: '#fb7185', fundo: '#050812', intensidade: 0.9 },
+    ambar: { tema: 'Âmbar Editorial', primaria: '#f59e0b', secundaria: '#38bdf8', destaque: '#fbbf24', alerta: '#f43f5e', fundo: '#090704', intensidade: 0.9 },
+    coral: { tema: 'Coral Vivo', primaria: '#ff613d', secundaria: '#38bdf8', destaque: '#fbbf24', alerta: '#f43f5e', fundo: '#08060a', intensidade: 0.9 },
+  };
+
+  let paleta = { ...TEMAS.original };
+  const motor3D = criarCena3D(glCanvas, paleta);
+
+  function renderSingle(t) {
+    const [tr, vel] = tempoRemapeado(t, 60);
+    motor3D.atualizar(tr, vel);
+    desenharHUD(hudCtx, W, H, tr, paleta, logoImg.complete && logoImg.naturalWidth ? logoImg : null, vel);
+    tmpCtx.globalCompositeOperation = 'source-over';
+    tmpCtx.globalAlpha = 1;
+    tmpCtx.drawImage(glCanvas, 0, 0);
+    tmpCtx.drawImage(hudCanvas, 0, 0);
+  }
+
+  // Render com suporte a amostras temporais (motion blur suave!)
+  function renderFrame(t, amostras = 1, obturador = 0.5) {
+    const n = Math.max(1, Math.min(8, Math.round(amostras)));
+    if (n === 1) {
+      renderSingle(t);
+      outCtx.globalAlpha = 1;
+      outCtx.drawImage(tmpCanvas, 0, 0);
+      return;
+    }
+    const dt = (obturador / 60) / n;
+    for (let i = 0; i < n; i++) {
+      const ti = Math.max(0, Math.min(DURACAO, t + (i - (n - 1) / 2) * dt));
+      renderSingle(ti);
+      outCtx.globalAlpha = 1 / (i + 1);
+      outCtx.drawImage(tmpCanvas, 0, 0);
+    }
+    outCtx.globalAlpha = 1;
+  }
+
+  window.renderFrame = renderFrame;
+  window.DURATION = DURACAO;
+  window.ready = true;
+
+  // --- Controles interativos do estúdio ---
+  let playing = !headless;
+  let currentTime = 0;
+  let lastTs = null;
+  const playBtn = document.getElementById('playBtn');
+  const restartBtn = document.getElementById('restartBtn');
+  const scrub = document.getElementById('scrub');
+  const timeLabel = document.getElementById('timeLabel');
+  const mix = document.getElementById('mix');
+  const saveBtn = document.getElementById('saveBtn');
+
+  function updateUI() {
+    scrub.value = currentTime.toFixed(3);
+    timeLabel.textContent = `${currentTime.toFixed(1).padStart(4, '0')} / ${DURACAO.toFixed(1)}s`;
+    playBtn.textContent = playing ? 'Pausar' : 'Reproduzir';
+  }
+
+  function tick(ts) {
+    if (lastTs == null) lastTs = ts;
+    const dt = (ts - lastTs) / 1000;
+    lastTs = ts;
+    if (playing) {
+      currentTime += dt;
+      if (currentTime >= DURACAO) { currentTime = DURACAO; playing = false; }
+    }
+    renderFrame(currentTime, 1);
+    updateUI();
+    requestAnimationFrame(tick);
+  }
+
+  playBtn.onclick = () => { if (currentTime >= DURACAO) currentTime = 0; playing = !playing; updateUI(); };
+  restartBtn.onclick = () => { currentTime = 0; playing = true; updateUI(); };
+  scrub.oninput = () => { currentTime = parseFloat(scrub.value); renderFrame(currentTime, 1); updateUI(); };
+  mix.oninput = () => { paleta.intensidade = parseFloat(mix.value); motor3D.aplicarPaleta(paleta); renderFrame(currentTime, 1); };
+
+  document.querySelectorAll('.chip').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('.chip').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      paleta = { ...TEMAS[btn.dataset.tema], intensidade: parseFloat(mix.value) };
+      motor3D.aplicarPaleta(paleta);
+      renderFrame(currentTime, 1);
+    };
+  });
+
+  saveBtn.onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(paleta, null, 2) + '\n'], { type: 'application/json' }));
+    a.download = 'cores.json';
+    a.click();
+  };
+
+  if (headless) {
+    renderFrame(0, 1);
+  } else {
+    requestAnimationFrame(tick);
+  }
+</script>
+</body>
+</html>
